@@ -1,0 +1,38 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gate-practice-app
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      - UPLOAD_DIR=/app/data/uploads
+    volumes:
+      - gate_uploads:/app/data/uploads
+    restart: unless-stopped
+
+  # Optional local MongoDB replica set (required by Prisma transactions if not using Atlas).
+  # Start with: docker compose --profile local-db up --build
+  mongo:
+    image: mongo:7
+    container_name: gate-practice-mongo
+    profiles: ["local-db"]
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: >
+        mongosh --quiet --eval "try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]}).ok }"
+      interval: 10s
+      timeout: 10s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  gate_uploads:
+  mongo_data:

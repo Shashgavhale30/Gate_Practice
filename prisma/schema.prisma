@@ -1,0 +1,309 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Enums ----------
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum QuestionType {
+  MCQ
+  MSQ
+  NAT
+}
+
+enum QuestionStatus {
+  DRAFT
+  APPROVED
+  REJECTED
+}
+
+enum ConfidenceLevel {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum ImportType {
+  PDF
+  URL
+}
+
+enum ImportStatus {
+  PENDING
+  PROCESSING
+  READY_FOR_REVIEW
+  COMPLETED
+  FAILED
+}
+
+enum TestFilterType {
+  SUBJECT
+  TOPIC
+  RANDOM_N
+  ONE_MARK
+  TWO_MARK
+  NAT_ONLY
+  WEAK_TOPICS
+  RETRY_WRONG
+  CUSTOM
+}
+
+enum TestMode {
+  PRACTICE
+  EXAM
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  AUTO_SUBMITTED
+}
+
+enum PaletteStatus {
+  NOT_VISITED
+  NOT_ANSWERED
+  ANSWERED
+  MARKED_FOR_REVIEW
+  ANSWERED_AND_MARKED
+}
+
+// ---------- Embedded Composite Types ----------
+
+type QuestionOption {
+  label    String?
+  textHtml String
+}
+
+type SkippedItem {
+  reference String
+  reason    String
+  excerpt   String
+}
+
+type ImportStats {
+  totalFound    Int @default(0)
+  draftCount    Int @default(0)
+  approvedCount Int @default(0)
+  rejectedCount Int @default(0)
+  skippedCount  Int @default(0)
+  flaggedCount  Int @default(0)
+}
+
+// ---------- Models ----------
+
+model User {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  email        String   @unique
+  name         String?
+  passwordHash String
+  role         Role     @default(USER)
+  defaultMode  TestMode @default(PRACTICE)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  imports   Import[]
+  testSets  TestSet[]
+  attempts  Attempt[]
+  bookmarks Bookmark[]
+  notes     Note[]
+}
+
+model Subject {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  name        String
+  slug        String   @unique
+  description String?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  topics    Topic[]
+  questions Question[]
+  testSets  TestSet[]
+}
+
+model Topic {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  subjectId   String   @db.ObjectId
+  name        String
+  slug        String
+  description String?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  subject   Subject    @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  questions Question[]
+  testSets  TestSet[]
+
+  @@unique([subjectId, slug])
+  @@index([subjectId])
+}
+
+model Import {
+  id            String        @id @default(auto()) @map("_id") @db.ObjectId
+  uploadedById  String?       @db.ObjectId
+  type          ImportType
+  filename      String?
+  url           String?
+  storagePath   String?
+  status        ImportStatus  @default(PENDING)
+  robotsAllowed Boolean?
+  consentGiven  Boolean       @default(false)
+  stats         ImportStats
+  skippedItems  SkippedItem[]
+  errorMessage  String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  uploadedBy User?      @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  questions  Question[]
+
+  @@index([status, createdAt])
+  @@index([uploadedById])
+}
+
+model Question {
+  id                 String           @id @default(auto()) @map("_id") @db.ObjectId
+  subjectId          String           @db.ObjectId
+  topicId            String           @db.ObjectId
+  source             String
+  year               Int?
+  marks              Int
+  type               QuestionType
+  bodyHtml           String
+  options            QuestionOption[]
+  // MCQ: number (0-based index) | null
+  // MSQ: number[] (sorted 0-based indices) | null
+  // NAT: number | [number, number] | null
+  correctAnswer      Json?
+  explanationHtml    String           @default("")
+  status             QuestionStatus   @default(DRAFT)
+
+  confidence         ConfidenceLevel  @default(HIGH)
+  flags              String[]
+  recomputedAnswer   Json?
+  originalExcerpt    String?
+  originalImagePaths String[]
+  originalPage       Int?
+  reviewNote         String?
+  createdFromId      String?          @db.ObjectId
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  subject        Subject         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  topic          Topic           @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  createdFrom    Import?         @relation(fields: [createdFromId], references: [id], onDelete: SetNull)
+  attemptAnswers AttemptAnswer[]
+  bookmarks      Bookmark[]
+  notes          Note[]
+
+  @@index([subjectId, status, marks, type])
+  @@index([topicId, status])
+  @@index([createdFromId, status])
+  @@index([status, year])
+}
+
+model TestSet {
+  id               String         @id @default(auto()) @map("_id") @db.ObjectId
+  userId           String?        @db.ObjectId
+  title            String
+  filterType       TestFilterType
+  subjectId        String?        @db.ObjectId
+  topicId          String?        @db.ObjectId
+  questionIds      String[]       @db.ObjectId
+  totalMarks       Int
+  timeLimitSeconds Int
+  createdAt        DateTime       @default(now())
+
+  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  subject  Subject?  @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  topic    Topic?    @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  attempts Attempt[]
+
+  @@index([userId, createdAt])
+}
+
+model Attempt {
+  id               String        @id @default(auto()) @map("_id") @db.ObjectId
+  userId           String        @db.ObjectId
+  testSetId        String        @db.ObjectId
+  mode             TestMode      @default(PRACTICE)
+  status           AttemptStatus @default(IN_PROGRESS)
+  startedAt        DateTime      @default(now())
+  finishedAt       DateTime?
+  score            Float         @default(0)
+  totalMarks       Int
+  timeUsedSeconds  Int           @default(0)
+  timeLimitSeconds Int
+  correctCount     Int           @default(0)
+  wrongCount       Int           @default(0)
+  unansweredCount  Int           @default(0)
+  accuracy         Float         @default(0)
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  testSet TestSet         @relation(fields: [testSetId], references: [id], onDelete: Cascade)
+  answers AttemptAnswer[]
+
+  @@index([userId, startedAt])
+  @@index([userId, status, finishedAt])
+  @@index([testSetId])
+}
+
+model AttemptAnswer {
+  id               String        @id @default(auto()) @map("_id") @db.ObjectId
+  attemptId        String        @db.ObjectId
+  questionId       String        @db.ObjectId
+  questionOrder    Int
+  answer           Json?
+  paletteStatus    PaletteStatus @default(NOT_VISITED)
+  isChecked        Boolean       @default(false)
+  isCorrect        Boolean?
+  marksAwarded     Float         @default(0)
+  timeSpentSeconds Int           @default(0)
+  markedForReview  Boolean       @default(false)
+  updatedAt        DateTime      @updatedAt
+
+  attempt  Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@index([attemptId, questionOrder])
+  @@index([questionId])
+}
+
+model Bookmark {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId     String   @db.ObjectId
+  questionId String   @db.ObjectId
+  createdAt  DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, questionId])
+  @@index([userId, createdAt])
+}
+
+model Note {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId     String   @db.ObjectId
+  questionId String   @db.ObjectId
+  content    String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, questionId])
+}

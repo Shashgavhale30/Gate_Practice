@@ -1,0 +1,145 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: var(--font-source-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+}
+
+:root {
+  --canvas: #f4f5f7;
+  --surface: #ffffff;
+  --surface-muted: #f0f2f5;
+  --line: #d8dee6;
+  --ink: #17202a;
+  --ink-muted: #52606d;
+  --accent: #1d4e89;
+  --accent-hover: #163d6d;
+  --accent-soft: #e8f0f9;
+}
+
+.dark {
+  --canvas: #0f1419;
+  --surface: #171e26;
+  --surface-muted: #1e2731;
+  --line: #2d3947;
+  --ink: #e8edf2;
+  --ink-muted: #9aa7b4;
+  --accent: #5fa0e8;
+  --accent-hover: #7ab3ef;
+  --accent-soft: #1a2d42;
+}
+
+html,
+body {
+  background-color: var(--canvas);
+  color: var(--ink);
+}
+
+/* Visible accessible keyboard focus rings */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Calm, crisp typography for rendered GATE question HTML (tables & code) */
+.question-prose {
+  font-size: 1.02rem;
+  line-height: 1.65;
+  color: var(--ink);
+}
+
+.question-prose p {
+  margin-bottom: 0.75rem;
+}
+
+.question-prose p:last-child {
+  margin-bottom: 0;
+}
+
+.question-prose ul,
+.question-prose ol {
+  margin: 0.5rem 0 0.75rem 1.5rem;
+}
+
+.question-prose ul {
+  list-style-type: disc;
+}
+
+.question-prose ol {
+  list-style-type: decimal;
+}
+
+.question-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.9rem 0;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  overflow-x: auto;
+  display: block;
+}
+
+@media (min-width: 640px) {
+  .question-prose table {
+    display: table;
+  }
+}
+
+.question-prose th,
+.question-prose td {
+  border: 1px solid var(--line);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.question-prose th {
+  background-color: var(--surface-muted);
+  font-weight: 600;
+}
+
+.question-prose pre {
+  background-color: var(--surface-muted);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.85rem 1rem;
+  margin: 0.85rem 0;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.question-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background-color: var(--surface-muted);
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.25rem;
+}
+
+.question-prose pre code {
+  background: transparent;
+  padding: 0;
+  font-size: inherit;
+}
+
+.question-prose img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+  border: 1px solid var(--line);
+  margin: 0.75rem 0;
+}
