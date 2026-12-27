@@ -55,7 +55,7 @@ export function SavedPapers({ papers }: { papers: SavedPaperItem[] }) {
           Saved Topic Papers
         </h2>
         <p className="text-xs text-ink-muted">
-          Each imported chapter PDF grouped as a complete GATE-style paper. Start in Practice or Exam mode.
+          Each imported chapter PDF grouped as a complete GATE-style paper. Practice mode is untimed with step-by-step solutions; Exam mode uses a real GATE timer.
         </p>
       </div>
 

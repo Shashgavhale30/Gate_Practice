@@ -11,7 +11,10 @@ import {
   Eraser,
   Flag,
   Grid,
+  Loader2,
+  RefreshCw,
   Send,
+  Sparkles,
   X,
   XCircle,
 } from "lucide-react";
@@ -89,8 +92,11 @@ export function TestRunner({
   const [submitting, setSubmitting] = useState(false);
   const [paletteDrawerOpen, setPaletteDrawerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [explainingIds, setExplainingIds] = useState<Record<string, boolean>>({});
+  const [explainErrors, setExplainErrors] = useState<Record<string, string>>({});
 
   const autoSubmittedRef = useRef(false);
+  const requestedExplainRef = useRef<Set<string>>(new Set());
   const elapsedRef = useRef(elapsedSeconds);
   const itemsRef = useRef(items);
   const currentIndexRef = useRef(currentIndex);
@@ -164,6 +170,69 @@ export function TestRunner({
     }
   }, [mode, remainingSeconds, initialAttempt.timeLimitSeconds, handleSubmitTest]);
 
+  const fetchExplanation = useCallback(
+    async (questionId: string, forceRetry = false) => {
+      if (!forceRetry && requestedExplainRef.current.has(questionId)) return;
+      requestedExplainRef.current.add(questionId);
+      setExplainingIds((prev) => ({ ...prev, [questionId]: true }));
+      setExplainErrors((prev) => {
+        const next = { ...prev };
+        delete next[questionId];
+        return next;
+      });
+
+      try {
+        const res = await fetch(`/api/questions/${questionId}/explain`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ attemptId: initialAttempt.id }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setExplainErrors((prev) => ({
+            ...prev,
+            [questionId]: data.error || "Could not load explanation.",
+          }));
+          return;
+        }
+        if (data.explanationHtml) {
+          setItems((prev) =>
+            prev.map((it) =>
+              it.questionId === questionId
+                ? {
+                    ...it,
+                    question: {
+                      ...it.question,
+                      explanationHtml: data.explanationHtml,
+                    },
+                  }
+                : it
+            )
+          );
+        }
+      } catch {
+        setExplainErrors((prev) => ({
+          ...prev,
+          [questionId]: "Network error while loading solution.",
+        }));
+      } finally {
+        setExplainingIds((prev) => ({ ...prev, [questionId]: false }));
+      }
+    },
+    [initialAttempt.id]
+  );
+
+  // Automatically fetch a step-by-step solution for any checked Practice question missing one
+  useEffect(() => {
+    if (
+      mode === "PRACTICE" &&
+      current?.isChecked &&
+      !(current.question.explanationHtml && current.question.explanationHtml.trim().length > 0)
+    ) {
+      fetchExplanation(current.questionId);
+    }
+  }, [mode, current?.questionId, current?.isChecked, current?.question.explanationHtml, fetchExplanation]);
+
   const syncAnswerToServer = useCallback(
     async (
       item: RunnerQuestionItem,
@@ -223,11 +292,18 @@ export function TestRunner({
               : it
           )
         );
+        if (
+          overrides.checkNow &&
+          data.isChecked &&
+          !(data.explanationHtml && String(data.explanationHtml).trim().length > 0)
+        ) {
+          fetchExplanation(item.questionId);
+        }
       } finally {
         setSaving(false);
       }
     },
-    [initialAttempt.id, mode]
+    [initialAttempt.id, mode, fetchExplanation]
   );
 
   function computePalette(
@@ -440,18 +516,28 @@ export function TestRunner({
               </button>
             </div>
 
-            {/* Countdown Timer */}
-            <div
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-sm font-semibold ${
-                lowTime
-                  ? "border-rose-400 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
-                  : "border-line bg-surface-muted text-ink"
-              }`}
-              title="Time remaining"
-            >
-              <Clock className="h-4 w-4" />
-              {formatDuration(remainingSeconds)}
-            </div>
+            {/* Timer (Exam Mode only — Practice Mode is untimed) */}
+            {mode === "EXAM" ? (
+              <div
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-sm font-semibold ${
+                  lowTime
+                    ? "border-rose-400 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
+                    : "border-line bg-surface-muted text-ink"
+                }`}
+                title="Time remaining"
+              >
+                <Clock className="h-4 w-4" />
+                {formatDuration(remainingSeconds)}
+              </div>
+            ) : (
+              <div
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-muted px-2.5 py-1.5 text-xs font-medium text-ink-muted"
+                title="Practice mode has no countdown timer"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-accent" />
+                Untimed
+              </div>
+            )}
 
             <ThemeToggle />
 
@@ -702,12 +788,45 @@ export function TestRunner({
                   </strong>
                 </p>
 
-                {current.question.explanationHtml && (
-                  <div
-                    className="question-prose mt-3 border-t border-line/70 pt-3 text-sm"
-                    dangerouslySetInnerHTML={{ __html: current.question.explanationHtml }}
-                  />
-                )}
+                <div className="mt-3 border-t border-line/70 pt-3">
+                  <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                    <Sparkles className="h-3.5 w-3.5 text-accent" />
+                    Solution Explanation
+                  </div>
+
+                  {current.question.explanationHtml && current.question.explanationHtml.trim().length > 0 ? (
+                    <div
+                      className="question-prose text-sm"
+                      dangerouslySetInnerHTML={{ __html: current.question.explanationHtml }}
+                    />
+                  ) : explainingIds[current.questionId] ? (
+                    <div className="flex items-center gap-2 py-1 text-sm text-ink-muted">
+                      <Loader2 className="h-4 w-4 animate-spin text-accent" />
+                      Generating step-by-step solution...
+                    </div>
+                  ) : explainErrors[current.questionId] ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-rose-700 dark:text-rose-300">
+                      <span>{explainErrors[current.questionId]}</span>
+                      <button
+                        type="button"
+                        onClick={() => fetchExplanation(current.questionId, true)}
+                        className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 font-medium text-ink transition hover:bg-surface-muted"
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                        Retry explanation
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => fetchExplanation(current.questionId, true)}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-surface-muted"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-accent" />
+                      Explain solution
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>

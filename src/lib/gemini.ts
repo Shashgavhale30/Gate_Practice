@@ -4,6 +4,7 @@ import {
   type GeminiImportPayload,
   type ExtractedQuestion,
 } from "./import-schema";
+import { sanitizeQuestionHtml } from "./html-sanitize";
 import type { CorrectAnswerValue } from "./marking";
 
 const DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
@@ -297,4 +298,85 @@ export async function recomputeAnswersForVerification(
   }
 
   return map;
+}
+
+/**
+ * Generates a clear, step-by-step GATE CSE solution explanation in clean HTML
+ * consistent with the verified official answer key.
+ */
+export async function generateQuestionExplanation(params: {
+  subjectName: string;
+  topicName: string;
+  source: string;
+  marks: number;
+  type: "MCQ" | "MSQ" | "NAT";
+  bodyHtml: string;
+  options: Array<{ label?: string | null; textHtml: string }>;
+  correctAnswer: CorrectAnswerValue;
+}): Promise<string> {
+  const ai = getClient();
+
+  const optionLabels = ["A", "B", "C", "D", "E", "F"];
+  const optionsText =
+    params.options.length > 0
+      ? params.options
+          .map((o, idx) => `(${o.label || optionLabels[idx] || idx + 1}) ${o.textHtml}`)
+          .join("\n")
+      : "(None — Numerical Answer Type)";
+
+  let keyLabel = "N/A";
+  if (params.type === "MCQ" && typeof params.correctAnswer === "number") {
+    keyLabel = optionLabels[params.correctAnswer] ?? String(params.correctAnswer);
+  } else if (params.type === "MSQ" && Array.isArray(params.correctAnswer)) {
+    keyLabel = params.correctAnswer.map((i) => optionLabels[i] ?? String(i)).join(", ");
+  } else if (params.type === "NAT") {
+    if (Array.isArray(params.correctAnswer) && params.correctAnswer.length === 2) {
+      keyLabel = `${params.correctAnswer[0]} to ${params.correctAnswer[1]}`;
+    } else if (params.correctAnswer !== null && params.correctAnswer !== undefined) {
+      keyLabel = String(params.correctAnswer);
+    }
+  }
+
+  const prompt = `Subject: ${params.subjectName}
+Topic: ${params.topicName}
+Source: ${params.source} (${params.marks} mark${params.marks > 1 ? "s" : ""}, ${params.type})
+
+Question (HTML):
+${params.bodyHtml}
+
+Options:
+${optionsText}
+
+Official Correct Answer: ${keyLabel}
+
+Write a clear, accurate, step-by-step GATE CSE solution explaining how to arrive at the official answer (${keyLabel}).`;
+
+  const response = await ai.models.generateContent({
+    model: DEFAULT_MODEL,
+    contents: prompt,
+    config: {
+      systemInstruction: `You are an expert GATE CSE tutor writing concise, rigorous step-by-step solutions.
+Formatting rules:
+- Return clean HTML fragments ONLY (no markdown code fences, no <html>/<body> wrappers).
+- Use <p>, <ol>, <ul>, <li>, <strong>, <em>, <sup>, <sub>, <table>, and <pre><code> where helpful.
+- Use standard Unicode math symbols (→, ≤, ≥, ≠, ∈, ∀, ∃, ∧, ∨, ¬, ∑, ∫, π, √, ×, −, ∞).
+- Show every key formula, substitution, or table/trace step clearly.
+- For MCQ/MSQ, briefly explain why the correct option(s) hold and (when useful) why the common distractors fail.
+- Never contradict the given Official Correct Answer.`,
+      temperature: 0.2,
+    },
+  });
+
+  const rawText = (response.text ?? "").trim();
+  const stripped = rawText
+    .replace(/^```html\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/\s*```$/, "")
+    .trim();
+
+  if (!stripped) {
+    throw new Error("Gemini returned an empty explanation.");
+  }
+
+  return sanitizeQuestionHtml(stripped);
 }

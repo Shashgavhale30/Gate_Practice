@@ -340,7 +340,7 @@ export function TestBuilder({ subjects }: { subjects: SubjectOption[] }) {
               >
                 <div className="text-sm font-semibold text-ink">Practice Mode</div>
                 <div className="text-xs text-ink-muted">
-                  Instant feedback & explanation after checking
+                  Untimed · Instant feedback & step-by-step solution
                 </div>
               </button>
               <button
@@ -392,7 +392,7 @@ export function TestBuilder({ subjects }: { subjects: SubjectOption[] }) {
                 Time allowed
               </dt>
               <dd className="font-mono font-semibold text-ink">
-                {formatMinutesLabel(preview.seconds)}
+                {mode === "PRACTICE" ? "No timer" : formatMinutesLabel(preview.seconds)}
               </dd>
             </div>
             <div className="flex items-center justify-between">
@@ -407,7 +407,17 @@ export function TestBuilder({ subjects }: { subjects: SubjectOption[] }) {
           </dl>
 
           <p className="mt-3 text-xs leading-relaxed text-ink-muted">
-            Time uses the official GATE ratio of <strong className="font-mono text-ink">1.8 min/mark</strong>.
+            {mode === "PRACTICE" ? (
+              <>
+                <strong className="text-ink">Practice Mode</strong> has no countdown timer and shows a
+                step-by-step solution after checking every answer.
+              </>
+            ) : (
+              <>
+                Exam timer uses the official GATE ratio of{" "}
+                <strong className="font-mono text-ink">1.8 min/mark</strong>.
+              </>
+            )}{" "}
             MCQ wrong answers incur <span className="font-mono">-1/3</span> (1M) or{" "}
             <span className="font-mono">-2/3</span> (2M). MSQ & NAT have zero negative marking.
           </p>

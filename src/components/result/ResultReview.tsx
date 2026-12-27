@@ -9,9 +9,11 @@ import {
   Clock,
   Flag,
   LayoutGrid,
+  Loader2,
   MinusCircle,
   RotateCcw,
   Save,
+  Sparkles,
   XCircle,
 } from "lucide-react";
 import {
@@ -76,6 +78,51 @@ export function ResultReview({
   const [filter, setFilter] = useState<FilterKey>("ALL");
   const [savingNoteId, setSavingNoteId] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [explainingIds, setExplainingIds] = useState<Record<string, boolean>>({});
+  const [explainErrors, setExplainErrors] = useState<Record<string, string>>({});
+
+  async function handleExplain(questionId: string) {
+    setExplainingIds((prev) => ({ ...prev, [questionId]: true }));
+    setExplainErrors((prev) => {
+      const next = { ...prev };
+      delete next[questionId];
+      return next;
+    });
+    try {
+      const res = await fetch(`/api/questions/${questionId}/explain`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ attemptId: summary.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setExplainErrors((prev) => ({
+          ...prev,
+          [questionId]: data.error || "Could not generate explanation.",
+        }));
+        return;
+      }
+      if (data.explanationHtml) {
+        setItems((prev) =>
+          prev.map((it) =>
+            it.questionId === questionId
+              ? {
+                  ...it,
+                  question: { ...it.question, explanationHtml: data.explanationHtml },
+                }
+              : it
+          )
+        );
+      }
+    } catch {
+      setExplainErrors((prev) => ({
+        ...prev,
+        [questionId]: "Network error while generating explanation.",
+      }));
+    } finally {
+      setExplainingIds((prev) => ({ ...prev, [questionId]: false }));
+    }
+  }
 
   const filtered = useMemo(() => {
     return items.filter((item) => {
@@ -172,8 +219,7 @@ export function ResultReview({
               {summary.title}
             </h1>
             <p className="mt-1 text-xs text-ink-muted">
-              Mode: {summary.mode === "PRACTICE" ? "Practice" : "Exam"} · Time limit:{" "}
-              {formatDuration(summary.timeLimitSeconds)}
+              Mode: {summary.mode === "PRACTICE" ? "Practice (Untimed)" : `Exam · Time limit: ${formatDuration(summary.timeLimitSeconds)}`}
             </p>
           </div>
 
@@ -386,15 +432,42 @@ export function ResultReview({
                   </div>
                 </div>
 
-                {item.question.explanationHtml && (
+                {item.question.explanationHtml && item.question.explanationHtml.trim().length > 0 ? (
                   <div className="mt-4 rounded-lg border border-line bg-canvas p-4">
-                    <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                    <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                      <Sparkles className="h-3.5 w-3.5 text-accent" />
                       Explanation
                     </p>
                     <div
                       className="question-prose text-sm"
                       dangerouslySetInnerHTML={{ __html: item.question.explanationHtml }}
                     />
+                  </div>
+                ) : (
+                  <div className="mt-4 flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      disabled={Boolean(explainingIds[item.questionId])}
+                      onClick={() => handleExplain(item.questionId)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-surface-muted disabled:opacity-50"
+                    >
+                      {explainingIds[item.questionId] ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                          Generating solution...
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="h-3.5 w-3.5 text-accent" />
+                          Explain solution
+                        </>
+                      )}
+                    </button>
+                    {explainErrors[item.questionId] && (
+                      <span className="text-xs text-rose-600 dark:text-rose-400">
+                        {explainErrors[item.questionId]}
+                      </span>
+                    )}
                   </div>
                 )}
 

@@ -91,15 +91,16 @@ export async function POST(
         ? Math.round(((correctCount / gradedAttempted) * 100 + Number.EPSILON) * 10) / 10
         : 0;
     const finalScore = roundMarks(rawScore);
-    const derivedElapsed = Math.min(
-      attempt.timeLimitSeconds,
-      Math.max(
-        attempt.timeUsedSeconds,
-        parsed.success && parsed.data.timeUsedSeconds !== undefined
-          ? parsed.data.timeUsedSeconds
-          : Math.floor((Date.now() - attempt.startedAt.getTime()) / 1000)
-      )
+    const rawElapsed = Math.max(
+      attempt.timeUsedSeconds,
+      parsed.success && parsed.data.timeUsedSeconds !== undefined
+        ? parsed.data.timeUsedSeconds
+        : Math.floor((Date.now() - attempt.startedAt.getTime()) / 1000)
     );
+    const derivedElapsed =
+      attempt.mode === "EXAM"
+        ? Math.min(attempt.timeLimitSeconds, rawElapsed)
+        : rawElapsed;
 
     const updated = await prisma.attempt.update({
       where: { id: attempt.id },
