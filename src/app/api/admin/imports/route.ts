@@ -126,6 +126,16 @@ export async function POST(request: Request) {
   const { user, response } = await requireImportAccess();
   if (!user) return response!;
 
+  if (!process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY.trim() === "") {
+    return NextResponse.json(
+      {
+        error:
+          "GEMINI_API_KEY is not configured. Add it in Vercel Project Settings → Environment Variables (or your local .env) and redeploy to run PDF/URL extraction.",
+      },
+      { status: 503 }
+    );
+  }
+
   const contentType = request.headers.get("content-type") ?? "";
 
   if (contentType.includes("multipart/form-data")) {
@@ -163,10 +173,12 @@ export async function POST(request: Request) {
     try {
       const buffer = Buffer.from(await file.arrayBuffer());
       const { relativePath } = await saveUploadedPdf(imp.id, file.name, buffer);
-      await prisma.import.update({
-        where: { id: imp.id },
-        data: { storagePath: relativePath },
-      });
+      if (relativePath) {
+        await prisma.import.update({
+          where: { id: imp.id },
+          data: { storagePath: relativePath },
+        });
+      }
 
       const { text } = await extractPdfText(buffer);
       const payload = await extractQuestionsFromPdfBuffer({
