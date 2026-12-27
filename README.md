@@ -34,7 +34,7 @@ A full-stack **GATE CSE** timed test & question-import platform built with **Nex
    | `AUTH_TRUST_HOST` | Set to `true` for Docker/proxy deployments |
    | `NEXTAUTH_URL` | Public URL of the app (e.g. `http://localhost:3000`) |
    | `GEMINI_API_KEY` | Your Gemini API key for PDF/URL question extraction (never hard-code) |
-   | `GEMINI_MODEL` | Optional model override (default: `gemini-2.5-flash`) |
+   | `GEMINI_MODEL` | Optional model override (default: `gemini-3.5-flash-lite`) |
    | `ALLOW_USER_IMPORTS` | `true` lets any signed-in user import & review; `false` restricts to `ADMIN` role |
    | `UPLOAD_DIR` | Directory where uploaded PDFs are stored (default: `./data/uploads`) |
    | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | Optional demo account credentials for seeding |
