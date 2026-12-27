@@ -1,9 +1,35 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { TestBuilder, type SubjectOption } from "@/components/home/TestBuilder";
+import { SavedPapers, type SavedPaperItem } from "@/components/home/SavedPapers";
 import { ArrowRight, FileUp, ShieldCheck } from "lucide-react";
 
 export const dynamic = "force-dynamic";
+
+async function loadSavedPapers(): Promise<SavedPaperItem[]> {
+  try {
+    const sets = await prisma.testSet.findMany({
+      where: { title: { contains: "PYQ Paper" } },
+      orderBy: { title: "asc" },
+      include: {
+        subject: { select: { name: true } },
+        topic: { select: { name: true } },
+      },
+    });
+    return sets.map((s) => ({
+      id: s.id,
+      title: s.title,
+      questionCount: s.questionIds.length,
+      totalMarks: s.totalMarks,
+      timeLimitSeconds: s.timeLimitSeconds,
+      subjectName: s.subject?.name ?? null,
+      topicName: s.topic?.name ?? null,
+    }));
+  } catch (err) {
+    console.error("Failed to load saved papers:", err);
+    return [];
+  }
+}
 
 async function loadSubjects(): Promise<SubjectOption[]> {
   try {
@@ -61,7 +87,7 @@ async function loadSubjects(): Promise<SubjectOption[]> {
 }
 
 export default async function HomePage() {
-  const subjects = await loadSubjects();
+  const [subjects, savedPapers] = await Promise.all([loadSubjects(), loadSavedPapers()]);
   const totalQuestions = subjects.reduce((acc, s) => acc + s.stats.count, 0);
 
   return (
@@ -109,7 +135,10 @@ export default async function HomePage() {
           </p>
         </div>
       ) : (
-        <TestBuilder subjects={subjects} />
+        <>
+          <TestBuilder subjects={subjects} />
+          <SavedPapers papers={savedPapers} />
+        </>
       )}
     </div>
   );
